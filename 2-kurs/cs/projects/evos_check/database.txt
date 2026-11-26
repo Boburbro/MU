@@ -1,0 +1,149 @@
+
+-- =====================================
+-- 1. PRODUCTS TABLE
+-- =====================================
+
+CREATE TABLE products (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
+    is_available BOOLEAN DEFAULT TRUE
+);
+
+
+-- =====================================
+-- 2. ORDERS TABLE
+-- =====================================
+
+CREATE TABLE orders (
+    id SERIAL PRIMARY KEY,
+    order_number INT NOT NULL,
+    order_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE (order_date, order_number)
+);
+
+
+-- =====================================
+-- 3. ORDER ITEMS TABLE
+-- =====================================
+
+CREATE TABLE order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INT NOT NULL REFERENCES orders(id),
+    product_id INT NOT NULL REFERENCES products(id),
+    quantity INT NOT NULL CHECK (quantity > 0),
+    unit_price NUMERIC(10, 2) NOT NULL,
+    subtotal NUMERIC(10, 2) GENERATED ALWAYS AS
+        (quantity * unit_price) STORED
+);
+
+
+-- =====================================
+-- 4. DAILY ORDER NUMBER FUNCTION
+-- =====================================
+
+CREATE OR REPLACE FUNCTION generate_order_number()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Lock rows for safe numbering
+    PERFORM pg_advisory_xact_lock(
+        hashtext(NEW.order_date::TEXT)
+    );
+
+    SELECT COALESCE(MAX(order_number), 0) + 1
+    INTO NEW.order_number
+    FROM orders
+    WHERE order_date = NEW.order_date;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- =====================================
+-- 5. ORDER NUMBER TRIGGER
+-- =====================================
+
+CREATE TRIGGER set_order_number
+BEFORE INSERT ON orders
+FOR EACH ROW
+EXECUTE FUNCTION generate_order_number();
+
+
+-- =====================================
+-- 6. SAMPLE PRODUCTS
+-- =====================================
+
+INSERT INTO products (name, price) VALUES
+('Osh', 25000),
+('Somsa', 8000),
+('Shashlik', 18000),
+('Choy', 3000),
+('Coca Cola', 12000);
+
+
+-- =====================================
+-- 7. CREATE NEW ORDER
+-- =====================================
+
+INSERT INTO orders DEFAULT VALUES;
+
+-- Get latest order
+SELECT * FROM orders
+ORDER BY id DESC;
+
+
+-- =====================================
+-- 8. ADD ITEMS TO ORDER
+-- =====================================
+
+INSERT INTO order_items
+    (order_id, product_id, quantity, unit_price)
+VALUES
+    (1, 1, 2, 25000),
+    (1, 2, 3, 8000);
+
+
+-- =====================================
+-- 9. VIEW ORDER DETAILS
+-- =====================================
+
+SELECT
+    o.order_number,
+    o.order_date,
+    p.name AS product_name,
+    oi.quantity,
+    oi.unit_price,
+    oi.subtotal
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+JOIN products p ON p.id = oi.product_id
+WHERE o.id = 1;
+
+
+-- =====================================
+-- 10. DAILY ORDER QUEUE
+-- =====================================
+
+SELECT
+    order_number,
+    order_date,
+    created_at
+FROM orders
+WHERE order_date = CURRENT_DATE
+ORDER BY order_number ASC;
+
+
+-- =====================================
+-- 11. ORDER TOTAL
+-- =====================================
+
+SELECT
+    o.id,
+    o.order_number,
+    COALESCE(SUM(oi.subtotal), 0) AS total_price
+FROM orders o
+LEFT JOIN order_items oi ON oi.order_id = o.id
+GROUP BY o.id, o.order_number;

@@ -1,0 +1,50 @@
+# Job Finder: servislarga bo'lingan stack
+#   docker compose up -d db api               -> API + PostgreSQL (migratsiya avtomatik)
+#   docker compose --profile test run --rm test  -> backend unit testlar
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-jobfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jobfinder}
+      POSTGRES_DB: ${POSTGRES_DB:-jobfinder}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "${DB_PORT:-5433}:5432"
+
+  migrate:
+    build: { context: ./backend, target: api }
+    command: alembic upgrade head
+    environment: &api-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobfinder}:${POSTGRES_PASSWORD:-jobfinder}@db:5432/${POSTGRES_DB:-jobfinder}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-a-long-random-secret}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: { context: ./backend, target: api }
+    environment: *api-env
+    volumes:
+      - uploads:/srv/uploads
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  test:
+    build: { context: ./backend, target: test }
+    profiles: ["test"]
+
+volumes:
+  pgdata:
+  uploads:
