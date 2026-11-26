@@ -130,17 +130,17 @@ Use `j`/`k` or `↑`/`↓` to move through lists.
 | `Enter` | Show order details (Orders tab) |
 | `t`, `Space` | Move an order to the next status (Orders tab) |
 | `b` | Move an order back one status (Orders tab) |
-| `d` | Delete |
+| `d` | Delete (not on the Orders tab) |
 | `r` | Refresh |
 | `q` | Quit |
 
 **Inside a set:** `a` adds a product, `e` changes its quantity, `d` removes it, and `q` or `Esc` goes back.
 
+In input dialogs (kiosk and admin panel), `Enter` confirms and `Esc` cancels.
+
 ### Order board
 
 `q` quits.
-
-In input dialogs, `Enter` confirms and `Esc` cancels.
 
 ## Business rules
 
